@@ -76,6 +76,7 @@ import ElPlusFormBtn from '../../el-plus-form/components/ElPlusFormBtn.vue'
 import ElPlusFormUpbtn from '../../el-plus-form/components/ElPlusFormUpbtn.vue'
 import { isMobile, handelBtnType, mapToUrlStr, isPromiseLike } from '../../../util'
 import { IBtnBack, ICRUDConfig, IColumnItem, ITableToolbar } from '../../../../types'
+import { ElNotification } from 'element-plus'
 import { Expand, Menu, Search } from '@element-plus/icons-vue'
 import { ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 
@@ -268,43 +269,76 @@ async function handelDownload({ callBack }: IBtnBack, index: number) {
     if (fileName.length > 0) {
       fileName = fileName.substring(fileName.lastIndexOf('/') + 1)
     }
-    const suffix = tempConf.suffix || fileName.indexOf('.') > 0 ? fileName.substring(fileName.lastIndexOf('.')) : '.xlsx'
+    const suffix = tempConf.suffix || (fileName.indexOf('.') > 0 ? fileName.substring(fileName.lastIndexOf('.')) : '.xlsx')
     if (!fileName.endsWith(suffix)) {
       fileName = fileName + suffix
     }
-    xhr.onload = function () {
-      if (this.status == 200) {
-        if (!tempConf.name) {
-          try {
-            if (xhr.getResponseHeader('Content-Disposition')) {
-              fileName = xhr.getResponseHeader('Content-Disposition') as string
-              if (fileName.indexOf('filename') > 0) {
-                const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/
-                const matches = filenameRegex.exec(fileName)
-                if (matches != null && matches[1]) {
-                  fileName = decodeURIComponent(matches[1].replace(/['"]/g, '')).replace(/utf\-8|'/g, '')
-                }
+    xhr.onload = async function () {
+      const blob = this.response as Blob
+      // 下载失败统一提示：非 200 必错；200 但响应体是 {code,msg} 错误信封（后端异常也走 200）同样拦下——
+      // 原先直接把 JSON 信封存成 .xlsx（损坏文件打不开），非 200 则静默无反应且 mask 永不收起
+      if (this.status != 200 || blob?.type?.includes('json')) {
+        let message = `下载失败（HTTP ${this.status}）`
+        let isEnvelopeError = this.status != 200 // 非 200 无论响应体形态都提示
+        try {
+          const envelope = JSON.parse(await blob.text())
+          const msg = envelope?.msg || envelope?.message
+          if (msg) message = msg
+          if (this.status == 200) {
+            // 200 + JSON 仅在像错误信封时才拦：code 非常见成功码（兼容 code:0 约定的后端），
+            // 或无 code 但带 msg/message 且无 data（成功响应不会只有一句提示文本）
+            const code = envelope?.code
+            const isBadCode = code !== undefined && ![0, 200, '0', '200'].includes(code)
+            const isMsgOnly = code === undefined && !!msg && envelope?.data === undefined
+            isEnvelopeError = isBadCode || isMsgOnly
+          }
+        } catch (e) {
+          /* 响应体非 JSON（网关 HTML 等），保留状态码兜底文案 */
+        }
+        if (isEnvelopeError) {
+          ElNotification({
+            title: '导出失败',
+            message,
+            type: 'error',
+            position: 'top-right',
+            duration: 6000
+          })
+          callBack && callBack() // 收起按钮 mask，防转圈挂死
+          return
+        }
+      }
+      if (!tempConf.name) {
+        try {
+          if (xhr.getResponseHeader('Content-Disposition')) {
+            fileName = xhr.getResponseHeader('Content-Disposition') as string
+            if (fileName.indexOf('filename') > 0) {
+              const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/
+              const matches = filenameRegex.exec(fileName)
+              if (matches != null && matches[1]) {
+                fileName = decodeURIComponent(matches[1].replace(/['"]/g, '')).replace(/utf\-8|'/g, '')
               }
             }
-          } catch (e) {
-            // 未获取到 Content-Disposition
           }
+        } catch (e) {
+          // 未获取到 Content-Disposition
         }
-
-        const aLink = document.createElement('a')
-        // 优化下载兼容性
-        if ((window.navigator as any).msSaveOrOpenBlob && typeof (window.navigator as any).msSaveOrOpenBlob === 'function') {
-          aLink.href = (window.navigator as any).msSaveOrOpenBlob(this.response, fileName)
-        } else {
-          aLink.href = window.URL.createObjectURL(this.response)
-          aLink.download = fileName
-        }
-        aLink.click()
-        window.URL.revokeObjectURL(url)
-        setTimeout(() => {
-          callBack && callBack()
-        }, 1000)
       }
+
+      const aLink = document.createElement('a')
+      let blobUrl = '' // createObjectURL 返回值，点击后延迟释放防泄漏
+      // 优化下载兼容性
+      if ((window.navigator as any).msSaveOrOpenBlob && typeof (window.navigator as any).msSaveOrOpenBlob === 'function') {
+        aLink.href = (window.navigator as any).msSaveOrOpenBlob(this.response, fileName)
+      } else {
+        blobUrl = window.URL.createObjectURL(this.response)
+        aLink.href = blobUrl
+        aLink.download = fileName
+      }
+      aLink.click()
+      setTimeout(() => {
+        if (blobUrl) window.URL.revokeObjectURL(blobUrl)
+        callBack && callBack()
+      }, 1000)
     }
     xhr.onerror = function (e: any) {
       // 如果错误，则尝试直接打开链接

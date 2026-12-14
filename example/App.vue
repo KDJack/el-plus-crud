@@ -320,20 +320,28 @@ const formGroupConfig = ref({
       } as IFormDesc
     },
     {
-      // Tree 测试：左侧独立模式（checkStrictly，勾父级联子集+勾子集联动父级，取消子集不影响父级、无半选），右侧级联模式（默认）对比
+      // Tree 测试：联动模式三态对比——联动（勾父带子、父状态随子集推导）、
+      // 半联动（仅勾父带子，勾子不影响父）、无联动（勾谁是谁），默认联动
       title: 'Tree 测试（勾选 / 半选 / 全选）',
       column: 2,
       formDesc: {
-        treeStrict: {
+        treeHalf: {
           type: 'tree',
-          label: '独立模式(checkStrictly)',
+          label: '预设半联动(linkage:half)',
           colspan: 2,
           options: treeOptions,
-          attrs: { checkStrictly: true, showCascadeSwitch: true, enableSearch: true, defaultExpandAll: true }
+          attrs: { linkage: 'half', showCascadeSwitch: true, enableSearch: true, defaultExpandAll: true }
+        },
+        treeNoLinkage: {
+          type: 'tree',
+          label: '预设无联动(linkage:none)',
+          colspan: 2,
+          options: treeOptions,
+          attrs: { linkage: 'none', enableSearch: true, defaultExpandAll: true }
         },
         treeCascade: {
           type: 'tree',
-          label: '级联模式(默认)',
+          label: '默认联动(可切换)',
           colspan: 2,
           options: treeOptions,
           attrs: { showCascadeSwitch: true, enableSearch: true, defaultExpandAll: true }

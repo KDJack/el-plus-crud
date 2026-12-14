@@ -1,9 +1,13 @@
 <template>
   <div class="el-plus-form-tree">
-    <!-- 工具栏：全选 + 级联开关 + 搜索 -->
+    <!-- 工具栏：全选 + 联动模式切换 + 搜索 -->
     <div class="btns" v-if="(attrs.showCheckbox && !attrs.noSelectAll) || attrs.showCascadeSwitch || attrs.enableSearch">
-      <el-checkbox v-if="attrs.showCheckbox && !attrs.noSelectAll" :model-value="treeState.selectAll" :indeterminate="treeState.selectAllIndeterminate" @change="(val: any) => (treeState.selectAll = !!val)" label="全部勾选" border />
-      <el-switch v-if="attrs.showCascadeSwitch" :model-value="treeState.cascadeMode" @change="(val: boolean) => (treeState.cascadeMode = val)" active-text="级联" inactive-text="独立" inline-prompt />
+      <el-checkbox v-if="attrs.showCheckbox && !attrs.noSelectAll" :model-value="treeState.selectAll" :indeterminate="treeState.selectAllIndeterminate" :size="defaultConf?.size" @change="(val: any) => (treeState.selectAll = !!val)" label="全部勾选" border />
+      <el-radio-group v-if="attrs.showCascadeSwitch" :model-value="linkageMode" :size="defaultConf?.size" @change="switchLinkage">
+        <el-radio-button value="cascade">联动</el-radio-button>
+        <el-radio-button value="half">半联动</el-radio-button>
+        <el-radio-button value="none">无联动</el-radio-button>
+      </el-radio-group>
       <el-input v-if="attrs.enableSearch" :model-value="treeState.searchText" @update:model-value="handleSearchInput" @keydown.enter.prevent placeholder="输入关键字筛选" :validate-event="false" clearable class="tree-search-input" />
     </div>
 
@@ -29,7 +33,10 @@ interface TreeConfig {
   idKey: string
   labelKey: string
   childrenKey: string
-  checkStrictly: boolean
+  /** 勾选联动模式：cascade 联动（勾父带子、父状态随子集推导）/ half 半联动（仅勾父带子，勾子不影响父）/ none 无联动（勾谁是谁） */
+  linkage: 'cascade' | 'half' | 'none'
+  /** 向上联动：勾选节点时自动勾中全部祖先。旧 checkStrictly 的行为（勾页面带出父目录），显式 linkage:'half' 不带此行为 */
+  linkageUp: boolean
   showCheckbox: boolean
   maxCount: number
   fsIds: string[]
@@ -99,7 +106,7 @@ function cascadeSelect(node: any, checked: boolean, checkedIds: Set<string>, cfg
   }
 }
 
-/** 独立模式（checkStrictly）：父级勾选/取消时向下级联所有后代（含中间父级），父级状态不随子集推导 */
+/** 半联动（linkage=half）：父级勾选/取消时向下级联所有后代（含中间父级），父级状态不随子集推导 */
 function cascadeSelectAllNodes(node: any, checked: boolean, cfg: TreeConfig): void {
   for (const child of getChildren(node, cfg)) {
     if (!isForceControlled(child, cfg)) child._checked = checked
@@ -107,7 +114,7 @@ function cascadeSelectAllNodes(node: any, checked: boolean, cfg: TreeConfig): vo
   }
 }
 
-/** 独立模式（checkStrictly）：勾选子集时向上联动，将目标节点的所有祖先置为勾选（取消子集不影响父级） */
+/** 旧 checkStrictly 兼容（linkageUp=true）：勾选节点时向上联动，将其所有祖先置为勾选（取消不影响父级） */
 function checkAncestors(nodes: any[], targetNode: any, cfg: TreeConfig): boolean {
   for (const node of nodes) {
     if (node === targetNode) return true
@@ -195,27 +202,16 @@ function collectAllCheckedIds(nodes: any[], cfg: TreeConfig): string[] {
   return [...ids]
 }
 
-function collectAllLeafIds(nodes: any[], cfg: TreeConfig): string[] {
+/** 收集节点 id：leafOnly 只收叶子（否则含父级）；visibleOnly 只收可见节点（搜索过滤时用） */
+function collectNodeIds(nodes: any[], cfg: TreeConfig, leafOnly: boolean, visibleOnly: boolean): string[] {
   const ids: string[] = []
   function walk(ns: any[]) {
     for (const node of ns) {
+      if (visibleOnly && node._visible === false) continue
+      if (!leafOnly) ids.push(getNodeId(node, cfg))
       const children = getChildren(node, cfg)
       if (children.length) walk(children)
-      else ids.push(getNodeId(node, cfg))
-    }
-  }
-  walk(nodes)
-  return ids
-}
-
-function collectVisibleLeafIds(nodes: any[], cfg: TreeConfig): string[] {
-  const ids: string[] = []
-  function walk(ns: any[]) {
-    for (const node of ns) {
-      if (node._visible === false) continue
-      const children = getChildren(node, cfg)
-      if (children.length) walk(children)
-      else ids.push(getNodeId(node, cfg))
+      else if (leafOnly) ids.push(getNodeId(node, cfg))
     }
   }
   walk(nodes)
@@ -288,11 +284,14 @@ function enforceForceIds(options: any[], cfg: TreeConfig): void {
 import { ref, reactive, computed, triggerRef, watch, useAttrs, onBeforeMount, onUnmounted, inject, nextTick } from 'vue'
 import { isEqual } from '../../../util'
 import { getAttrs, getEvents } from '../mixins'
+import { ICRUDConfig } from '../../../../types'
 import { useVModel } from '@vueuse/core'
 import CustomTreeNode from './components/tree/CustomTreeNode.vue'
 
 const lodash = inject('lodash') as any
 const globalData = inject('globalData') as any
+// 注册组件时传入的 size：工具栏的「全部勾选」与联动切换条共用，未配置时由 Element Plus 继承全局尺寸
+const defaultConf = inject('defaultConf') as ICRUDConfig
 
 const props = defineProps<{
   modelValue?: Array<string>
@@ -329,10 +328,10 @@ const lastRawOptions = ref<any>(null) // 记录上次原始数据，用于精确
 
 // 响应式状态
 const searchText = ref('')
-const cascadeMode = ref(true)
+const linkageMode = ref<'cascade' | 'half' | 'none'>('cascade')
 const checkedLeafCount = ref(0)
-const checkedLeafIdSet = ref(new Set<string>())
-const actionableLeafIds = ref<string[]>([])
+const checkedIdSet = ref(new Set<string>())
+const selectableIds = ref<string[]>([])
 
 /** 获取当前配置（确保已初始化） */
 function cfg(): TreeConfig {
@@ -344,9 +343,11 @@ function refreshCache(): void {
   const c = cfg()
   const checked = collectCheckedLeafIds(options.value, c)
   checkedLeafCount.value = checked.length
-  checkedLeafIdSet.value = new Set(checked)
-  const leafIds = searchText.value ? collectVisibleLeafIds(options.value, c) : collectAllLeafIds(options.value, c)
-  actionableLeafIds.value = leafIds.filter((id) => !c.fsIds.includes(id) && !c.nsIds.includes(id))
+  // 全选框统计范围：联动按叶子（父级状态是推导出来的）；半联动/无联动父级可独立勾选，按全部节点
+  const leafOnly = c.linkage === 'cascade'
+  checkedIdSet.value = leafOnly ? new Set(checked) : new Set(collectAllCheckedIds(options.value, c))
+  const scopeIds = collectNodeIds(options.value, c, leafOnly, !!searchText.value)
+  selectableIds.value = scopeIds.filter((id) => !c.fsIds.includes(id) && !c.nsIds.includes(id))
   triggerRef(options)
 }
 
@@ -387,22 +388,24 @@ function toggleCheck(node: any, checked: boolean): boolean {
   if (isLeaf) {
     if (checked && c.maxCount < Infinity && checkedLeafCount.value >= c.maxCount) return false
     syncIdInTree(options.value, id, checked, c)
-    // 独立模式：勾选子集时向上联动所有祖先（取消子集不影响父级）
-    if (!cascadeMode.value && checked) checkAncestors(options.value, node, c)
+    // 旧 checkStrictly：勾选时向上联动全部祖先（取消不影响父级）
+    if (checked && c.linkageUp) checkAncestors(options.value, node, c)
   } else {
-    if (cascadeMode.value) {
+    if (c.linkage === 'cascade') {
       const currentChecked = new Set(collectCheckedLeafIds(options.value, c))
       cascadeSelect(node, checked, currentChecked, c)
       const newCheckedIds = new Set(collectCheckedLeafIds(options.value, c))
       batchSyncChecked(options.value, newCheckedIds, c)
     } else {
-      // 独立模式（checkStrictly）：勾/取消向下级联所有后代；勾选时向上联动祖先，取消子集不影响父级
+      // half：勾/取消父级向下级联所有后代，勾子不影响父级；none：只动自身
       if (!isForceControlled(node, c)) node._checked = checked
-      cascadeSelectAllNodes(node, checked, c)
-      if (checked) checkAncestors(options.value, node, c)
+      if (c.linkage === 'half') {
+        cascadeSelectAllNodes(node, checked, c)
+        if (checked && c.linkageUp) checkAncestors(options.value, node, c)
+      }
     }
   }
-  if (cascadeMode.value) recalcAllParents(options.value, c)
+  if (c.linkage === 'cascade') recalcAllParents(options.value, c)
   else clearAllIndeterminate(options.value, c)
   refreshCache()
   return true
@@ -417,9 +420,9 @@ function toggleExpand(node: any): void {
 
 function toggleSelectAll(checked: boolean): void {
   const c = cfg()
-  if (cascadeMode.value) {
-    // 级联模式：以叶子为准，父节点状态由 recalcAllParents 推导
-    const targetIds = searchText.value ? collectVisibleLeafIds(options.value, c) : collectAllLeafIds(options.value, c)
+  if (c.linkage === 'cascade') {
+    // 联动模式：以叶子为准，父节点状态由 recalcAllParents 推导
+    const targetIds = collectNodeIds(options.value, c, true, !!searchText.value)
     const actionableIds = targetIds.filter((id) => !c.fsIds.includes(id) && !c.nsIds.includes(id))
     if (checked) {
       const currentChecked = new Set(collectCheckedLeafIds(options.value, c))
@@ -432,11 +435,11 @@ function toggleSelectAll(checked: boolean): void {
       batchUncheckByIds(options.value, new Set(actionableIds), c)
     }
   } else {
-    // 独立模式（checkStrictly）：父节点与叶子各自独立可选，全选需覆盖所有可选节点
-    // ponytail: 不在此处理 maxCount；checkStrictly + maxCount 组合罕见，需要时再按「总勾选数」限流
+    // 半联动/无联动：父节点与叶子各自独立可选，全选需覆盖所有可选节点
+    // ponytail: 不在此处理 maxCount；独立勾选 + maxCount 组合罕见，需要时再按「总勾选数」限流
     const setAllNodes = (nodes: any[]) => {
       for (const node of nodes) {
-        // 搜索过滤时仅操作可见节点，与级联模式 collectVisibleLeafIds 行为对齐
+        // 搜索过滤时仅操作可见节点，与全选框统计范围（refreshCache 的 collectNodeIds）对齐
         if (node._visible !== false && !isForceControlled(node, c)) node._checked = checked
         const children = getChildren(node, c)
         if (children.length) setAllNodes(children)
@@ -445,7 +448,7 @@ function toggleSelectAll(checked: boolean): void {
     setAllNodes(options.value)
   }
   enforceForceIds(options.value, c)
-  if (cascadeMode.value) recalcAllParents(options.value, c)
+  if (c.linkage === 'cascade') recalcAllParents(options.value, c)
   else clearAllIndeterminate(options.value, c)
   refreshCache()
 }
@@ -461,7 +464,7 @@ function syncFromModelValue(ids: string[]): void {
   const c = cfg()
   const newIdSet = new Set(ids || [])
   clearAllChecked(options.value, c)
-  if (cascadeMode.value) {
+  if (c.linkage === 'cascade') {
     for (const id of newIdSet) syncIdInTree(options.value, id, true, c)
     enforceForceIds(options.value, c)
     recalcAllParents(options.value, c)
@@ -476,37 +479,31 @@ function syncFromModelValue(ids: string[]): void {
 
 function getCheckedIds(): string[] {
   const c = cfg()
-  if (c.isPId) return collectAllCheckedIds(options.value, c)
+  // 半联动/无联动下每个节点都是独立选项，提交值必须等于勾中的节点；isPId:false（只交叶子）会丢掉单独勾中的父级，忽略
+  if (c.isPId || c.linkage !== 'cascade') return collectAllCheckedIds(options.value, c)
   return collectCheckedLeafIds(options.value, c)
 }
 
 function doOptionsChanged(newOptions: any[]): void {
   const c = cfg()
+  // 必须 clone：节点勾选/展开状态直接写在节点对象上，不 clone 会污染调用方数据，
+  // 且多个树共用同一 options 时勾选状态互相串台
   const cloned = lodash.cloneDeep(newOptions)
   options.value = cloned
   initNodeState(options.value, c, c.expandAll)
   enforceForceIds(options.value, c)
-  if (cascadeMode.value) recalcAllParents(options.value, c)
+  if (c.linkage === 'cascade') recalcAllParents(options.value, c)
   else clearAllIndeterminate(options.value, c)
   refreshCache()
   if (searchText.value) computeVisibility(options.value, searchText.value, c)
 }
 
-function initOptions(): void {
-  const c = cfg()
-  initNodeState(options.value, c, c.expandAll)
-  enforceForceIds(options.value, c)
-  if (cascadeMode.value) recalcAllParents(options.value, c)
-  else clearAllIndeterminate(options.value, c)
-  refreshCache()
-}
-
 // 计算属性
 const selectAll = computed({
   get() {
-    const actionable = actionableLeafIds.value
-    if (!actionable.length) return false
-    return actionable.every((id) => checkedLeafIdSet.value.has(id))
+    const selectable = selectableIds.value
+    if (!selectable.length) return false
+    return selectable.every((id) => checkedIdSet.value.has(id))
   },
   set(val: boolean) {
     toggleSelectAll(val)
@@ -519,17 +516,16 @@ const selectAll = computed({
 })
 
 const selectAllIndeterminate = computed(() => {
-  const actionable = actionableLeafIds.value
-  if (!actionable.length) return false
-  const cnt = actionable.filter((id) => checkedLeafIdSet.value.has(id)).length
-  return cnt > 0 && cnt < actionable.length
+  const selectable = selectableIds.value
+  if (!selectable.length) return false
+  const cnt = selectable.filter((id) => checkedIdSet.value.has(id)).length
+  return cnt > 0 && cnt < selectable.length
 })
 
 /** 暴露给子组件的树状态对象 */
 const treeState = reactive({
   config: {} as TreeConfig,
   searchText,
-  cascadeMode,
   selectAll,
   selectAllIndeterminate,
   isNodeChecked,
@@ -561,7 +557,11 @@ onBeforeMount(async () => {
     idKey: attrs.value.props?.idKey || attrs.value.nodeKey || 'id',
     labelKey: attrs.value.props?.label || 'label',
     childrenKey: attrs.value.props?.children || 'children',
-    checkStrictly: attrs.value.checkStrictly ?? false,
+    // 兼容旧布尔配置：checkStrictly（独立，勾父带子+勾子带祖先）→ half + linkageUp；noLinkage（勾谁是谁）→ none。
+    // linkageUp 只随旧写法出现：显式 linkage:'half' 是纯半联动（勾子不带父）；
+    // 旧行为必须保留——后端存 menuIds 原样不补父级，hutool 建树时孤儿节点（父不在集合）被静默丢弃，勾子不带父 = 权限无声丢失
+    linkage: attrs.value.linkage ?? (attrs.value.noLinkage ? 'none' : attrs.value.checkStrictly ? 'half' : 'cascade'),
+    linkageUp: attrs.value.linkageUp ?? (attrs.value.linkage === undefined && !attrs.value.noLinkage && !!attrs.value.checkStrictly),
     showCheckbox: attrs.value.showCheckbox ?? true,
     maxCount: attrs.value.maxCount ?? Infinity,
     fsIds: (attrs.value.fsIds || []).map(String),
@@ -573,23 +573,36 @@ onBeforeMount(async () => {
   }
 
   treeConfig.value = config
-  cascadeMode.value = !config.checkStrictly
+  linkageMode.value = config.linkage
   treeState.config = config
 
   if (options.value.length) {
-    initOptions()
+    doOptionsChanged(options.value)
     if (currentValue.value?.length) syncFromModelValue(currentValue.value)
   }
   isInit.value = true
 })
 
-// 监听级联/严格模式切换
-watch(cascadeMode, () => {
-  if (!treeConfig.value) return
-  if (cascadeMode.value) recalcAllParents(options.value, cfg())
-  else clearAllIndeterminate(options.value, cfg())
+/**
+ * 切换联动模式。行为分支全部读 cfg().linkage，这里必须写回，否则只有按钮变、行为不变。
+ * 联动下父级状态由子集重新推导（「父勾但子未全勾」的父级会失勾），其余模式间切换原样保留勾选
+ */
+function switchLinkage(val: 'cascade' | 'half' | 'none'): void {
+  const c = cfg()
+  linkageMode.value = val
+  c.linkage = val
+  // 用户碰了切换条 = 明确选择标准三态语义，清掉旧 checkStrictly 的向上联动，
+  // 否则切到「无联动」后勾叶子仍会带出祖先，与开关标签矛盾
+  c.linkageUp = false
+  if (val === 'cascade') recalcAllParents(options.value, c)
+  else clearAllIndeterminate(options.value, c)
   refreshCache()
-})
+  // 提交口径随模式变（isPId:false 联动只交叶子；其余交全部勾中节点），同步 v-model 并重新校验
+  currentValue.value = getCheckedIds()
+  nextTick(() => {
+    emits('validateThis')
+  })
+}
 
 /** 搜索输入：立即更新文本，debounce 延迟计算可见性 */
 const debouncedSearch = lodash.debounce(function (val: string) {

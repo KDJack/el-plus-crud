@@ -201,10 +201,57 @@ function handelLayoutChange(data: any) {
 }
 
 /**
+ * 解析并合并导出请求头：按传入顺序依次合并，靠后的覆盖靠前的同名项（导出项覆盖全局）；点击时现取，不缓存
+ * headers 为对象时原样用，为方法时取其返回值（支持异步）；值为 undefined / null / 空串的项不带
+ * @param headersList
+ */
+async function resolveExportHeaders(...headersList: Array<ICRUDConfig['headers']>): Promise<Record<string, any>> {
+  const result: Record<string, any> = {}
+  for (const headers of headersList) {
+    const source: Record<string, any> = (typeof headers === 'function' ? await headers() : headers) || {}
+    for (const key in source) {
+      const value = source[key]
+      if (value !== undefined && value !== null && value !== '') {
+        // HTTP 头名不区分大小写，同一个头 set 两次浏览器会把值拼成 "a, b" 而不是覆盖：
+        // 所以按小写比对，先删掉仅大小写不同的旧键再写入；键名保留原始写法（配的 X-App-Code 就按 X-App-Code 发）
+        const oldKey = Object.keys(result).find((item) => item.toLowerCase() === key.toLowerCase())
+        if (oldKey !== undefined) {
+          delete result[oldKey]
+        }
+        result[key] = value
+      }
+    }
+  }
+  return result
+}
+
+/**
  * 下载
  * @param data
  */
 async function handelDownload({ callBack }: IBtnBack, index: number) {
+  try {
+    await doDownload({ callBack }, index)
+  } catch (e) {
+    // 发起导出前的准备阶段（取数、取请求头、setRequestHeader 等）抛错：提示并收起按钮 loading
+    // 不兜的话这里直接 reject，而 ElPlusFormBtn 不捕获，按钮会一直转圈且没有任何提示
+    console.error('导出失败:', e)
+    ElNotification({
+      title: '导出失败',
+      message: `下载失败（${(e as Error)?.message || '请求发起异常'}）`,
+      type: 'error',
+      position: 'top-right',
+      duration: 6000
+    })
+    callBack && callBack()
+  }
+}
+
+/**
+ * 发起导出下载请求
+ * @param data
+ */
+async function doDownload({ callBack }: IBtnBack, index: number) {
   const tempConf = exportConf.value[index]
   if (tempConf) {
     // 创建请求
@@ -254,16 +301,22 @@ async function handelDownload({ callBack }: IBtnBack, index: number) {
     if (tempConf.beforeRequest && typeof tempConf.beforeRequest === 'function') {
       postData = tempConf.beforeRequest(postData)
     }
+    // 请求头：全局 headers 打底，导出项 headers 覆盖同名项；点击时现取，不缓存
+    const headers = await resolveExportHeaders(defaultConf.headers, tempConf.headers)
+    const headerKeys = Object.keys(headers).map((key) => key.toLowerCase())
     xhr.open(method, url, true)
     // 转换流
     xhr.responseType = 'blob'
-    // 是否授权
-    if (tempConf.isAuth !== false && defaultConf.token) {
+    // 是否授权（headers 里已给了同名头则不再自动设置：同名头 set 两次，浏览器会把两个值拼成 "a, b"）
+    if (tempConf.isAuth !== false && defaultConf.token && !headerKeys.includes((tempConf.tokenKey || 'Authorization').toLowerCase())) {
       let token = defaultConf.token
       if (typeof defaultConf.token === 'function') {
         token = defaultConf.token()
       }
       xhr.setRequestHeader(tempConf.tokenKey || 'Authorization', '' + token)
+    }
+    for (const key in headers) {
+      xhr.setRequestHeader(key, '' + headers[key])
     }
     let fileName = tempConf.name || url.split('?')[0] || `${new Date().getTime()}`
     if (fileName.length > 0) {
@@ -351,8 +404,10 @@ async function handelDownload({ callBack }: IBtnBack, index: number) {
       }, 1000)
     }
     if (method === 'post') {
-      // 必须在xhr.send()前设置
-      xhr.setRequestHeader('content-type', 'application/json; charset=UTF-8')
+      // 必须在xhr.send()前设置（headers 里已显式给了 content-type 则不覆盖，同样防拼接）
+      if (!headerKeys.includes('content-type')) {
+        xhr.setRequestHeader('content-type', 'application/json; charset=UTF-8')
+      }
       xhr.send(JSON.stringify(postData))
     } else {
       xhr.send()

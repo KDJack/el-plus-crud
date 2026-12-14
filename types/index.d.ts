@@ -283,6 +283,8 @@ export interface IExportConfig {
   method?: 'get' | 'post'
   // 请求数据处理
   beforeRequest?: Function
+  // 导出请求携带的请求头：对象或返回对象的方法（可异步）；覆盖全局 headers 的同名项，值为 undefined / null / 空串的项不带
+  headers?: Object | (() => Object | Promise<Object>)
   // 启用禁用状态
   disabled?: boolean
   // token关键key
@@ -593,6 +595,8 @@ export interface ICRUDConfig {
   }
   // token 或者是 获取token 的方法
   token?: string | ((data?: any) => string)
+  // 导出请求统一携带的请求头：对象或返回对象的方法（可异步）；导出项 headers 可覆盖同名项，值为 undefined / null / 空串的项不带
+  headers?: Object | (() => Object | Promise<Object>)
   // 校验按钮权限方法
   auth?: (data?: any) => boolean
 }

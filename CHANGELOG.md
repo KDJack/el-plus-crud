@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.145](https://github.com/KDJack/el-plus-crud/compare/v0.1.144...v0.1.145) (2026-12-14)
+
+
+### Features
+
+* **form:** tree 勾选联动改三态 linkage（联动/半联动/无联动），默认联动 ([e352dc5](https://github.com/KDJack/el-plus-crud/commit/e352dc5d765a6ccc81c9b2b42c99a34daaf59ed6))
+
+
+### Bug Fixes
+
+* **table:** 导出下载失败统一提示，修 suffix 配置失效与 blob URL 泄漏 ([92455bc](https://github.com/KDJack/el-plus-crud/commit/92455bc37c91b62a0c5a84db39b3abf1d0f077f2))
+
 ### [0.1.144](https://github.com/KDJack/el-plus-crud/compare/v0.1.143...v0.1.144) (2026-11-24)
 
 ### [0.1.143](https://github.com/KDJack/el-plus-crud/compare/v0.1.142...v0.1.143) (2026-11-24)

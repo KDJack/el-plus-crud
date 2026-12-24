@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.147](https://github.com/KDJack/el-plus-crud/compare/v0.1.146...v0.1.147) (2026-12-24)
+
+
+### Features
+
+* **table:** 导出请求支持自定义请求头 headers，全局配置打底、导出项同名覆盖 ([f417913](https://github.com/KDJack/el-plus-crud/commit/f4179138b677ea5c435c46e035f15ddf77cc1b23))
+
 ### [0.1.146](https://github.com/KDJack/el-plus-crud/compare/v0.1.145...v0.1.146) (2026-12-14)
 
 ### [0.1.145](https://github.com/KDJack/el-plus-crud/compare/v0.1.144...v0.1.145) (2026-12-14)

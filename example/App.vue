@@ -11,6 +11,13 @@
         <template #default1>default1插槽</template>
         <template #default2>default2插槽</template>
       </ElPlusFormGroup>
+
+      <!-- 预览层挂到指定容器（previewDrawer.appendTo）：点附件时预览层收进下面的虚线框，遮罩只罩框内，框外照常可操作；
+           不传 appendTo 则全屏（见上方「文件只读展示」分组）。容器必须自带定位，且自身不要滚动 -->
+      <h3 style="margin: 24px 0 10px">附件预览挂到指定容器（previewDrawer.appendTo）</h3>
+      <div class="preview-host" style="position: relative; height: 420px; padding: 12px; border: 1px dashed var(--el-border-color); border-radius: 8px">
+        <ElPlusForm v-model="formData" :formDesc="hostPreviewFormDesc" maxWidth="100%" :showBtns="false" />
+      </div>
       {{ formData }}
     </div>
   </el-config-provider>
@@ -81,6 +88,11 @@ let formData = reactive({
     { name: 'README.txt', furl: 'https://example.com/README.txt', previewUrl: 'https://example.com/README.txt', suffix: '.txt', fsize: 4096, uid: 426 }
   ],
   fileEmpty: [],
+  // previewDrawer.appendTo 演示：图片 + 文档混排，点击后图片查看器 / 文档抽屉都收进挂载容器
+  fileInHost: [
+    { name: '现场照片-02.jpg', url: 'https://picsum.photos/320/200', furl: 'https://picsum.photos/320/200', suffix: '.jpg', fsize: 819200, uid: 501 },
+    { name: '设计方案.pdf', furl: 'https://example.com/设计方案.pdf', previewUrl: 'https://example.com/设计方案.pdf', suffix: '.pdf', fsize: 1843200, uid: 502 }
+  ],
   // 日期范围测试初始值（时间戳数组，组件 valueFormat 默认 'x'）
   dateRange: [new Date(2026, 1, 1).getTime(), new Date(2026, 1, 15).getTime()],
   monthRange: [new Date(2026, 0, 1).getTime(), new Date(2026, 5, 1).getTime()],
@@ -350,6 +362,13 @@ const formGroupConfig = ref({
     }
   ]
 } as IFormGroupConfig)
+
+// 预览层挂到指定容器（previewDrawer.appendTo）：指定后预览层收进该容器并绝对定位铺满，遮罩只罩容器、不锁 body 滚动，
+// 图片查看器与文档抽屉都生效；容器需自带定位且自身不要滚动。appendTo 可传 CSS 选择器或 DOM 元素
+// （同页有多个容器时建议传元素，如 { appendTo: hostRef.value }，选择器只会命中第一个）
+const hostPreviewFormDesc = {
+  fileInHost: { type: 'file', label: '容器内预览', previewDrawer: { appendTo: '.preview-host' } }
+} as IFormDesc
 
 const tableConfig = ref({
   // fetch: queryDistributorPage,

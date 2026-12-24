@@ -57,6 +57,17 @@ export function isImageFile(file: any): boolean {
 }
 
 /**
+ * 预览层挂载容器（desc.previewDrawer.appendTo，CSS 选择器或元素）：图片查看器与非图片抽屉共用。
+ * 指定后预览层 teleport 进该容器并改为绝对定位铺满，遮罩只罩容器
+ * （容器需自带定位，如 position: relative，且自身不要滚动：可滚动的容器里预览层会跟着内容滚走）；
+ * 未指定、或显式传 'body'，返回 undefined = 挂 body 全屏（原行为，与抽屉的口径一致）
+ */
+export function getPreviewAppendTo(desc: any): string | HTMLElement | undefined {
+  const cfg = desc?.previewDrawer
+  return cfg && typeof cfg === 'object' && cfg.appendTo && cfg.appendTo !== 'body' ? cfg.appendTo : undefined
+}
+
+/**
  * 图片可直接 <img> 展示的 url（缩略图 / 预览器共用）。
  * 取址顺序：signUrl → shareUrl → url → furl → previewUrl（末位兜底），含 raw 兜底。
  * 末位 previewUrl 用于兼容「图片仅带 previewUrl、无 objectUrl 直链」的异常数据——

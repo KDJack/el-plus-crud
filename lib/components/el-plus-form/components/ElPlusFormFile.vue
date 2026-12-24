@@ -17,8 +17,8 @@
     </template>
     <span v-else class="no-img-tip">暂无内容</span>
 
-    <!-- 图片预览 -->
-    <el-image-viewer v-if="showPreview" @close="showPreview = false" teleported :initialIndex="previewIndex" :url-list="previewList" />
+    <!-- 图片预览：previewDrawer.appendTo 指定容器时收进容器（遮罩只罩容器），否则挂 body 全屏 -->
+    <FilePreviewImage v-model="showPreview" :initial-index="previewIndex" :url-list="previewList" :append-to="previewAppendTo" />
     <!-- 非图片附件预览：抽屉内嵌 iframe -->
     <FilePreviewDrawer ref="previewDrawerRef" />
   </div>
@@ -35,8 +35,9 @@ export default {
 import { ref, computed } from 'vue'
 import { Download } from '@element-plus/icons-vue'
 import { IOssInfo } from '../../../../types'
-import { typeClass, typeLabel, isImageFile, isImageItem, getImageUrl, formatSize, downloadFile } from './fileType'
+import { typeClass, typeLabel, isImageFile, isImageItem, getImageUrl, formatSize, downloadFile, getPreviewAppendTo } from './fileType'
 import FilePreviewDrawer from './FilePreviewDrawer.vue'
+import FilePreviewImage from './FilePreviewImage.vue'
 
 const props = defineProps<{
   modelValue?: Array<IOssInfo>
@@ -60,7 +61,10 @@ const previewList = computed(() =>
     .filter(Boolean)
 )
 
-// 非图片预览抽屉（desc.previewDrawer 控制：默认抽屉 iframe，false 回退新窗口，对象可调 size/title）
+// 预览层挂载容器（desc.previewDrawer.appendTo）：图片查看器与非图片抽屉都收进该容器、遮罩只罩容器；未指定 undefined = 全屏
+const previewAppendTo = computed(() => getPreviewAppendTo(props.desc))
+
+// 非图片预览抽屉（desc.previewDrawer 控制：默认抽屉 iframe，false 回退新窗口，对象可调 size/title/appendTo）
 const previewDrawerRef = ref()
 
 /**

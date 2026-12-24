@@ -39,6 +39,7 @@ import ElPlusFormTreeSelect from './components/el-plus-form/components/ElPlusFor
 import ElPlusFormUpbtn from './components/el-plus-form/components/ElPlusFormUpbtn.vue'
 import ElPlusFormUpload from './components/el-plus-form/components/ElPlusFormUpload.vue'
 import FilePreviewDrawer from './components/el-plus-form/components/FilePreviewDrawer.vue'
+import FilePreviewImage from './components/el-plus-form/components/FilePreviewImage.vue'
 
 export default [
    ElPlusFormArea,
@@ -82,4 +83,5 @@ export default [
    ElPlusFormUpbtn,
    ElPlusFormUpload,
    FilePreviewDrawer,
+   FilePreviewImage,
 ] as any[]

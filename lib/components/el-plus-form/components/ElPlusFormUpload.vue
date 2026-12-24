@@ -37,8 +37,8 @@
       </template>
     </el-upload>
 
-    <!-- 图片查看的站位标签 -->
-    <el-image-viewer v-if="showPreview" @close="showPreview = false" teleported :initialIndex="previewIndex" :url-list="previewList" />
+    <!-- 图片预览：previewDrawer.appendTo 指定容器时收进容器（遮罩只罩容器），否则挂 body 全屏 -->
+    <FilePreviewImage v-model="showPreview" :initial-index="previewIndex" :url-list="previewList" :append-to="previewAppendTo" />
 
     <!-- 非图片附件预览：抽屉内嵌 iframe -->
     <FilePreviewDrawer ref="previewDrawerRef" />
@@ -63,8 +63,9 @@ import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 
 import * as fileTypes from '../data/file'
-import { normalizeSuffix } from './fileType'
+import { normalizeSuffix, getPreviewAppendTo } from './fileType'
 import FilePreviewDrawer from './FilePreviewDrawer.vue'
+import FilePreviewImage from './FilePreviewImage.vue'
 
 // 引入图标
 import excel from '../images/icon/excel.png'
@@ -516,7 +517,10 @@ function handelListChange(item: any, type: 0 | 1) {
   nextTick(() => emits('validateThis'))
 }
 
-// 非图片预览抽屉（desc.previewDrawer 控制：默认抽屉 iframe，false 回退新窗口，对象可调 size/title）
+// 预览层挂载容器（desc.previewDrawer.appendTo）：图片查看器与非图片抽屉都收进该容器、遮罩只罩容器；未指定 undefined = 全屏
+const previewAppendTo = computed(() => getPreviewAppendTo(props.desc))
+
+// 非图片预览抽屉（desc.previewDrawer 控制：默认抽屉 iframe，false 回退新窗口，对象可调 size/title/appendTo）
 const previewDrawerRef = ref()
 
 /**

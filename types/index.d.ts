@@ -57,6 +57,11 @@ export interface IFormDesc {
 }
 
 /**
+ * desc.previewDrawer 的对象形态（upload / file 字段的预览配置）
+ */
+export type IPreviewDrawerConfig = { size?: string; title?: string; appendTo?: string | HTMLElement }
+
+/**
  * 基础的descItem
  */
 export type IDescItem = {
@@ -72,8 +77,14 @@ export type IDescItem = {
   style?: IBaseObj | ((data?: any) => IBaseObj)
   // 事件
   on?: { [key: string]: Function }
-  // 非图片附件预览方式（upload/file 组件）：不传默认抽屉内嵌 iframe；false 回退新窗口；对象可调 size/title（抽屉无 header，title 仅作 iframe 无障碍标签）
-  previewDrawer?: boolean | { size?: string; title?: string }
+  /**
+   * 附件预览方式（upload/file 组件）：不传默认抽屉内嵌 iframe；false 回退新窗口（仅非图片）；
+   * 对象可调 size/title（抽屉无 header，title 仅作 iframe 无障碍标签）；
+   * appendTo 指定预览层挂载容器（CSS 选择器或元素）—— 预览层铺满该容器、遮罩只罩容器，图片查看器同样收进容器。
+   * 容器需自带定位（position: relative 等）且自身不要滚动（可滚动的容器里预览层会跟着内容滚走）；
+   * 此时抽屉宽度默认 100%、不再锁 body 滚动。显式传 'body' 等同不传
+   */
+  previewDrawer?: boolean | IPreviewDrawerConfig
   // 查看详情
   linkId?: string | ((val: any, formData: any) => string)
   linkType?: string | ((val: any, formData: any) => string)

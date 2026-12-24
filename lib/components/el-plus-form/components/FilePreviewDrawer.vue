@@ -1,5 +1,20 @@
 <template>
-  <el-drawer v-model="visible" :size="currentSize" direction="rtl" :with-header="false" append-to-body destroy-on-close class="file-preview-drawer">
+  <!-- appendTo：挂进指定容器，遮罩只罩容器（见文件末尾的全局样式）；不传仍挂 body 全屏。
+       :key 按模式区分：el-drawer 的 lock-scroll 只在初始化时读一次，而挂载时一律是全屏模式，
+       不按模式重建的话容器模式下这把锁早已注册，body 照样被锁 -->
+  <el-drawer
+    v-model="visible"
+    :key="isContained ? 'contained' : 'body'"
+    :size="currentSize"
+    direction="rtl"
+    :with-header="false"
+    append-to-body
+    :append-to="currentAppendTo"
+    :modal-class="isContained ? 'is-file-preview-contained' : ''"
+    :lock-scroll="!isContained"
+    destroy-on-close
+    class="file-preview-drawer"
+  >
     <div class="file-preview-bar">
       <span class="file-preview-name" :title="currentName">{{ currentName }}</span>
       <el-button link type="primary" @click="openInWindow">新窗口打开</el-button>
@@ -41,15 +56,21 @@ export default {
 }
 </script>
 <script lang="ts" setup>
-import { ref, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close } from '@element-plus/icons-vue'
+import type { IPreviewDrawerConfig } from '../../../../types'
 
 const visible = ref(false)
 const currentUrl = ref('')
 const currentName = ref('')
 const currentSize = ref('1000px')
 const currentTitle = ref('附件预览')
+// 挂载容器：'body' = 全屏（默认）；指定容器时抽屉 teleport 进去、遮罩只罩容器。
+// shallowRef：值可能是 DOM 元素，不需要也不该被包成响应式
+const currentAppendTo = shallowRef<string | HTMLElement>('body')
+// 是否容器内预览：模板的 key / modal-class / lock-scroll 与默认宽度都以它为准
+const isContained = computed(() => currentAppendTo.value !== 'body')
 
 // 预览加载遮罩：抽屉打开即遮，iframe load 后固定延迟撤（覆盖预览服务首屏后的内部初始化）
 const LOAD_DELAY = 2000
@@ -82,9 +103,10 @@ onBeforeUnmount(clearTimers)
  * 打开非图片附件预览：默认抽屉内嵌 iframe 加载 previewUrl（kkFileView 等在线预览）。
  * 供 ElPlusFormFile / ElPlusFormUpload 的预览入口调用，收编取址、缺失提示与回退逻辑。
  * @param item 文件项（兼容 el-upload 包装对象，取址走 item.raw 兜底）
- * @param cfg desc.previewDrawer：false 回退 window.open 新窗口；对象可覆盖 size/title（无 header，title 仅作 iframe 无障碍标签）
+ * @param cfg desc.previewDrawer：false 回退 window.open 新窗口；对象可覆盖 size/title（无 header，title 仅作 iframe 无障碍标签），
+ *   appendTo 指定挂载容器（选择器或元素）：预览层铺满该容器、遮罩只罩容器，容器需自带定位且自身不要滚动
  */
-function openPreview(item: any, cfg?: boolean | { size?: string; title?: string }) {
+function openPreview(item: any, cfg?: boolean | IPreviewDrawerConfig) {
   const url = item?.raw?.previewUrl || item?.previewUrl
   if (!url) {
     ElMessage.warning('暂无预览地址')
@@ -94,7 +116,10 @@ function openPreview(item: any, cfg?: boolean | { size?: string; title?: string 
     window.open(url, '_blank', 'noopener,noreferrer')
     return
   }
-  currentSize.value = (cfg && typeof cfg === 'object' && cfg.size) || '1000px'
+  const appendTo = cfg && typeof cfg === 'object' ? cfg.appendTo : undefined
+  currentAppendTo.value = appendTo || 'body'
+  // 容器内预览默认铺满容器（原行为的 1000px 比常见容器宽）
+  currentSize.value = (cfg && typeof cfg === 'object' && cfg.size) || (isContained.value ? '100%' : '1000px')
   currentTitle.value = (cfg && typeof cfg === 'object' && cfg.title) || item?.name || '附件预览'
   currentUrl.value = url
   currentName.value = item?.name || ''
@@ -356,5 +381,14 @@ defineExpose({ openPreview })
   .scan-line {
     opacity: 0.8;
   }
+}
+</style>
+
+<style lang="scss">
+// 容器内预览（previewDrawer.appendTo）：el-drawer 的遮罩层是 position: fixed 全屏，挂进容器后改成绝对定位铺满容器，
+// 遮罩只罩容器。容器需自带定位（position: relative 等）。
+// 不 scoped：遮罩层是抽屉的父节点，scoped 选择器够不到
+.el-overlay.is-file-preview-contained {
+  position: absolute;
 }
 </style>

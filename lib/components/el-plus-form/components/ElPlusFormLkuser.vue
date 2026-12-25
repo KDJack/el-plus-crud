@@ -435,7 +435,7 @@ onBeforeMount(async () => {
     remote: true,
     filterable: true,
     remoteShowSuffix: true,
-    loadingText: '远程查询中...',
+    loadingText: '远程数据查询中...',
     remoteMethod: remoteMethod,
     ...useAttrs()
   })

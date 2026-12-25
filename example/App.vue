@@ -18,6 +18,10 @@
       <div class="preview-host" style="position: relative; height: 420px; padding: 12px; border: 1px dashed var(--el-border-color); border-radius: 8px">
         <ElPlusForm v-model="formData" :formDesc="hostPreviewFormDesc" maxWidth="100%" :showBtns="false" />
       </div>
+
+      <!-- 远程下拉空态提示（remote）：两个下拉分别演示「初始有数据、关键词无结果」和「初始无数据、输入关键词才有结果」；接口模拟延迟 800ms，可看到「数据查询中...」 -->
+      <h3 style="margin: 24px 0 10px">远程下拉空态提示（remote）</h3>
+      <ElPlusForm v-model="formData" :formDesc="remoteEmptyFormDesc" maxWidth="100%" :showBtns="false" />
       {{ formData }}
     </div>
   </el-config-provider>
@@ -368,6 +372,18 @@ const formGroupConfig = ref({
 // （同页有多个容器时建议传元素，如 { appendTo: hostRef.value }，选择器只会命中第一个）
 const hostPreviewFormDesc = {
   fileInHost: { type: 'file', label: '容器内预览', previewDrawer: { appendTo: '.preview-host' } }
+} as IFormDesc
+
+// 远程下拉空态提示（remote）：查询中「数据查询中...」；聚焦时没拉到数据「暂无可选数据，可输入关键词搜索」；
+// 关键词没搜到「未找到与“xx”相关的数据，请换个关键词试试」。remote 接收关键词、返回 { value, label } 数组
+const remoteUsers = Array.from({ length: 30 }, (_, i) => ({ value: `u${i + 1}`, label: `用户${String(i + 1).padStart(2, '0')}` }))
+// 模拟接口延迟 800ms，便于看到「数据查询中...」
+const mockRemote = (query: string, noInitData = false) => new Promise((resolve) => setTimeout(() => resolve(noInitData && !query ? [] : remoteUsers.filter((item) => item.label.includes(query))), 800))
+const remoteEmptyFormDesc = {
+  // 聚焦返回前 30 条；输入「用户1」等关键词可看搜索结果，输入不存在的关键词可看「未找到」提示
+  remoteUser: { type: 'select', label: '远程搜索', remote: (query: string) => mockRemote(query), tip: '输入「用户1」有结果，输入「zzz」无结果' },
+  // 模拟「初始无数据、输入关键词才有结果」的接口
+  remoteUserNoInit: { type: 'select', label: '初始无数据', remote: (query: string) => mockRemote(query, true), tip: '聚焦时无数据，输入「用户2」才有结果' }
 } as IFormDesc
 
 const tableConfig = ref({

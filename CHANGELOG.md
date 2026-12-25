@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.1.148](https://github.com/KDJack/el-plus-crud/compare/v0.1.147...v0.1.148) (2026-12-25)
+
+
+### Features
+
+* **form:** 远程下拉空态提示，查询中/初始无数据/关键词无结果分级文案 ([cad43a2](https://github.com/KDJack/el-plus-crud/commit/cad43a2432f879159298df13acb0ca5a3d1d6187))
+* **form:** 附件预览支持挂到指定容器，previewDrawer.appendTo 让遮罩只罩容器 ([c51885c](https://github.com/KDJack/el-plus-crud/commit/c51885c2595a343d8533e3238b5f2b50b3412422))
+
 ### [0.1.147](https://github.com/KDJack/el-plus-crud/compare/v0.1.146...v0.1.147) (2026-12-24)
 
 
